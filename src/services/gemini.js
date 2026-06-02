@@ -1,15 +1,15 @@
-import OpenAI from 'openai';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
-const apiKey = process.env.OPENAI_API_KEY;
+const apiKey = process.env.GEMINI_API_KEY;
 
 if (!apiKey) {
-  console.warn('⚠️ WARNING: OPENAI_API_KEY is missing from environment variables.');
+  console.warn('⚠️ WARNING: GEMINI_API_KEY is missing from environment variables.');
 }
 
-const openai = apiKey ? new OpenAI({ apiKey }) : null;
+const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
 
 // Knowledge Base & Prompt for Messages
 const CHAT_SYSTEM_PROMPT = `
@@ -75,11 +75,11 @@ You MUST respond with a valid JSON object matching this structure:
 `;
 
 /**
- * Classify Facebook comments (Inquiry, Negative, Other)
+ * Classify Facebook comments (Inquiry, Negative, Other) using Gemini
  */
 export async function classifyComment(commentText) {
-  if (!openai) {
-    console.log('🤖 OpenAI is mock-simulating comment classification (No API Key).');
+  if (!genAI) {
+    console.log('🤖 Gemini is mock-simulating comment classification (No API Key).');
     const textLower = commentText.toLowerCase();
     if (textLower.includes('দাম') || textLower.includes('price') || textLower.includes('কত') || textLower.includes('details') || textLower.includes('বিস্তারিত')) {
       return { category: 'INQUIRY', reason: 'Mock inquiry detection' };
@@ -91,39 +91,34 @@ export async function classifyComment(commentText) {
   }
 
   try {
-    const response = await openai.chat.completions.create({
-      model: 'gpt-3.5-turbo',
-      messages: [
-        { role: 'system', content: COMMENT_SYSTEM_PROMPT },
-        { role: 'user', content: commentText }
-      ],
-      response_format: { type: 'json_object' }
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-1.5-flash',
+      systemInstruction: COMMENT_SYSTEM_PROMPT
     });
 
-    const result = JSON.parse(response.choices[0].message.content);
-    return result;
+    const result = await model.generateContent({
+      contents: [{ role: 'user', parts: [{ text: commentText }] }],
+      generationConfig: {
+        responseMimeType: 'application/json'
+      }
+    });
+
+    const text = result.response.text();
+    return JSON.parse(text);
   } catch (err) {
-    console.error('❌ OpenAI classification error:', err);
+    console.error('❌ Gemini classification error:', err);
     return { category: 'OTHER', reason: 'Error fallback' };
   }
 }
 
 /**
- * Handle Conversation Messages and extract Sales Funnel info
+ * Handle Conversation Messages and extract Sales Funnel info using Gemini
  */
 export async function processChatMessage(historyMessages, currentMessage, customerState) {
-  // historyMessages format: [{ role: 'user' | 'assistant', content: '...' }]
-  const formattedMessages = [
-    { role: 'system', content: CHAT_SYSTEM_PROMPT },
-    ...historyMessages,
-    { role: 'user', content: `Current customer message: "${currentMessage}". Previously cached state of this customer: Name: ${customerState.name || 'Unknown'}, Phone: ${customerState.phone || 'Unknown'}, Address: ${customerState.address || 'Unknown'}, Order Status: ${customerState.order_status || 'browsing'}.` }
-  ];
-
-  if (!openai) {
-    console.log('🤖 OpenAI is mock-simulating inbox message processing (No API Key).');
+  if (!genAI) {
+    console.log('🤖 Gemini is mock-simulating inbox message processing (No API Key).');
     const msgLower = currentMessage.toLowerCase();
     
-    // Simplistic mock response logic for testing
     let reply_text = "ধন্যবাদ আমাদের মেসেজ করার জন্য। আমাদের প্রিমিয়াম মুর্দা মশারির দাম ১৪৯৯ টাকা এবং সুপার প্রিমিয়ামের দাম ১৭৯৯ টাকা। আপনি কি অর্ডার করতে চান?";
     let live_agent_required = false;
     let is_unanswered = false;
@@ -137,7 +132,6 @@ export async function processChatMessage(historyMessages, currentMessage, custom
       reply_text = "অর্ডার কনফার্ম করার জন্য অনুগ্রহ করে আপনার নাম, ফোন নাম্বার এবং ঠিকানা দিন।";
       order_status = 'providing_details';
     } else if (msgLower.includes('01') && msgLower.length >= 11) {
-      // Dummy check for phone and details
       extracted_details.phone = '01950942532';
       extracted_details.name = 'কাস্টমার';
       extracted_details.address = 'ঢাকা';
@@ -158,16 +152,35 @@ export async function processChatMessage(historyMessages, currentMessage, custom
   }
 
   try {
-    const response = await openai.chat.completions.create({
-      model: 'gpt-3.5-turbo',
-      messages: formattedMessages,
-      response_format: { type: 'json_object' }
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-1.5-flash',
+      systemInstruction: CHAT_SYSTEM_PROMPT
     });
 
-    const result = JSON.parse(response.choices[0].message.content);
-    return result;
+    // Map history role 'assistant' to Gemini's 'model' role
+    const contents = historyMessages.map(m => ({
+      role: m.role === 'user' ? 'user' : 'model',
+      parts: [{ text: m.content }]
+    }));
+
+    // Add user's current message with state
+    const userPromptText = `Current customer message: "${currentMessage}". Previously cached state of this customer: Name: ${customerState.name || 'Unknown'}, Phone: ${customerState.phone || 'Unknown'}, Address: ${customerState.address || 'Unknown'}, Order Status: ${customerState.order_status || 'browsing'}.`;
+    contents.push({
+      role: 'user',
+      parts: [{ text: userPromptText }]
+    });
+
+    const result = await model.generateContent({
+      contents,
+      generationConfig: {
+        responseMimeType: 'application/json'
+      }
+    });
+
+    const text = result.response.text();
+    return JSON.parse(text);
   } catch (err) {
-    console.error('❌ OpenAI Chat Processing error:', err);
+    console.error('❌ Gemini Chat Processing error:', err);
     return {
       reply_text: 'দুঃখিত, এই মুহূর্তে কিছু প্রযুক্তিগত সমস্যা হচ্ছে। অনুগ্রহ করে আমাদের ফোন নম্বরে (+880 1950-942532) কল করুন।',
       live_agent_required: false,

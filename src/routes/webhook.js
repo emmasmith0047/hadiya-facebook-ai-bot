@@ -10,7 +10,7 @@ import {
 import { 
   classifyComment, 
   processChatMessage 
-} from '../services/openai.js';
+} from '../services/gemini.js';
 
 dotenv.config();
 
@@ -253,7 +253,7 @@ async function handleMessageEvent(webhookEvent) {
     }
   );
 
-  console.log(`🤖 OpenAI Chat Response for ${senderId}:`, aiResult);
+  console.log(`🤖 Gemini Chat Response for ${senderId}:`, aiResult);
 
   // 6. Update client state & order info in Database based on LLM outputs
   if (hasSupabase) {
