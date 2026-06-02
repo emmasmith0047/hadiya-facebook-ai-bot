@@ -1,0 +1,22 @@
+{
+  "name": "hadiya-facebook-ai-bot",
+  "version": "1.0.0",
+  "description": "Production-ready AI automation agent for Facebook Page comments and messages",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node index.js",
+    "test": "node test-local.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.8",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "openai": "^4.29.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
